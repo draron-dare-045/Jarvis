@@ -1,0 +1,2 @@
+# Jarvis itself needs nothing beyond Python 3.10+. This is only for running tests.
+pytest
