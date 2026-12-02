@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root { --bg:#04090f; --panel:#0a1622cc; --line:#1d4a63; --cyan:#3fd8ff; --dim:#7aa8bd; --text:#d8f6ff; --warn:#ffb347; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(circle at 50% 30%, #0b2233 0%, var(--bg) 60%); color:var(--text);
+         font-family:"Segoe UI", system-ui, sans-serif; min-height:100vh; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 22px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; letter-spacing:6px; color:var(--cyan); font-weight:600; }
+  #status { font-size:12px; color:var(--dim); letter-spacing:1px; }
+  #status b { color:var(--cyan); }
+  main { display:grid; grid-template-columns:260px 1fr 260px; gap:18px; padding:18px; max-width:1300px; margin:0 auto; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .panel h2 { margin:0 0 10px; font-size:11px; letter-spacing:3px; color:var(--dim); font-weight:600; }
+  .panel ul { list-style:none; margin:0; padding:0; font-size:13px; }
+  .panel li { padding:6px 0; border-bottom:1px solid #12303f; }
+  .panel li:last-child { border:none; }
+  .panel .empty { color:var(--dim); font-style:italic; }
+  #center { display:flex; flex-direction:column; align-items:center; gap:14px; min-width:0; }
+  #orb { width:170px; height:170px; border-radius:50%; position:relative; cursor:pointer; margin-top:6px;
+         background:radial-gradient(circle, #e6fbff 0%, var(--cyan) 18%, #0d4f6b 45%, transparent 70%);
+         box-shadow:0 0 40px #3fd8ff66, inset 0 0 30px #3fd8ff55; transition:transform .2s; }
+  #orb::before, #orb::after { content:""; position:absolute; inset:-14px; border-radius:50%;
+         border:2px dashed #3fd8ff88; animation:spin 18s linear infinite; }
+  #orb::after { inset:-28px; border:1px solid #3fd8ff44; border-top-color:var(--cyan); animation-duration:6s; animation-direction:reverse; }
+  #orb.listening { box-shadow:0 0 70px var(--cyan), inset 0 0 40px #3fd8ff; transform:scale(1.05); }
+  #orb.thinking::after { animation-duration:1s; }
+  #orb.speaking { animation:pulse .6s ease-in-out infinite alternate; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes pulse { to { box-shadow:0 0 90px var(--cyan), inset 0 0 50px #3fd8ff; } }
+  #hint { margin-top:24px; font-size:12px; color:var(--dim); text-align:center; }
+  #log { width:100%; height:44vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:4px; }
+  .msg { max-width:85%; padding:10px 14px; border-radius:10px; font-size:14px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:#12384d; }
+  .assistant { align-self:flex-start; background:#0b2130; border:1px solid var(--line); }
+  .assistant a { color:var(--cyan); }
+  form { display:flex; gap:8px; width:100%; }
+  input[type=text] { flex:1; background:#06121b; border:1px solid var(--line); color:var(--text); padding:12px 14px;
+         border-radius:8px; font-size:15px; outline:none; }
+  input[type=text]:focus { border-color:var(--cyan); }
+  button { background:#0e3a50; color:var(--cyan); border:1px solid var(--line); border-radius:8px; padding:0 16px;
+         font-size:14px; cursor:pointer; }
+  button:hover { border-color:var(--cyan); }
+  .toggles { display:flex; gap:16px; font-size:12px; color:var(--dim); flex-wrap:wrap; justify-content:center; }
+  .warn, #status b.warn { color:var(--warn); }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } #left, #right { order:2; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>J.A.R.V.I.S.</h1>
+  <div id="status">connecting…</div>
+</header>
+<main>
+  <section id="left">
+    <div class="panel"><h2>TASKS</h2><ul id="todos"></ul></div>
+    <div class="panel" style="margin-top:18px"><h2>CLOCK</h2><div id="clock" style="font-size:28px;color:var(--cyan)"></div><div id="date" style="font-size:12px;color:var(--dim)"></div></div>
+  </section>
+  <section id="center">
+    <div id="orb" title="Click to talk"></div>
+    <div id="hint">Click the core or press Space to talk. Or type below.</div>
+    <div id="log"></div>
+    <form id="form">
+      <input id="input" type="text" placeholder="Ask Jarvis anything…" autocomplete="off">
+      <button type="submit">Send</button>
+      <button type="button" id="mic">🎙</button>
+    </form>
+    <div class="toggles">
+      <label><input type="checkbox" id="speak" checked> Speak replies</label>
+      <label><input type="checkbox" id="wake"> Always listen for "Jarvis"</label>
+      <a href="#" id="clear" style="color:var(--dim)">Clear conversation</a>
+    </div>
+  </section>
+  <section id="right">
+    <div class="panel"><h2>MEMORY</h2><ul id="facts"></ul></div>
+    <div class="panel" style="margin-top:18px"><h2>NOTES</h2><ul id="notes"></ul></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const orb = $("orb"), log = $("log");
+let state = {}, recognizer = null, listening = false, wakeMode = false;
+
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+function addMsg(role, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + role; d.innerHTML = linkify(text);
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function list(el, items, fmt, empty) {
+  el.innerHTML = items.length ? items.map(i => `<li>${esc(fmt(i))}</li>`).join("") : `<li class="empty">${empty}</li>`;
+}
+
+async function refresh(first) {
+  state = await (await fetch("/api/state")).json();
+  $("status").innerHTML = state.mode === "claude"
+    ? `MODE <b>CLAUDE</b> · VOICE <b>${state.premium_voice ? "ELEVENLABS" : "BROWSER"}</b>`
+    : `MODE <b class="warn">OFFLINE</b> · add an API key for full intelligence`;
+  list($("todos"), state.todos, t => `#${t.id} ${t.task}${t.due ? " · " + t.due : ""}`, "No open tasks");
+  list($("facts"), state.facts, f => f, "Nothing remembered yet");
+  list($("notes"), state.notes.slice(-6), n => n.text, "No notes");
+  if (first) {
+    state.history.slice(-10).forEach(m => addMsg(m.role, m.text));
+    if (!state.history.length) addMsg("assistant", `Good to see you, ${state.user}. How can I help?`);
+  }
+}
+
+async function send(text) {
+  text = text.trim(); if (!text) return;
+  addMsg("user", text); orb.className = "thinking";
+  try {
+    const r = await (await fetch("/api/chat", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text})})).json();
+    addMsg("assistant", r.reply);
+    (r.actions || []).forEach(a => { if (a.type === "open_url") window.open(a.url, "_blank"); });
+    await speak(r.reply);
+  } catch (e) { addMsg("assistant", "Connection to my core failed. Is the server running?"); }
+  orb.className = ""; refresh();
+}
+
+async function speak(text) {
+  if (!$("speak").checked) return;
+  const clean = text.replace(/https?:\/\/\S+/g, "the link");
+  orb.className = "speaking";
+  if (state.premium_voice) {
+    try {
+      const r = await fetch("/api/speak", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text:clean})});
+      if (r.ok) { const a = new Audio(URL.createObjectURL(await r.blob())); await a.play(); await new Promise(res => a.onended = res); return; }
+    } catch (e) {}
+  }
+  if (!("speechSynthesis" in window)) return;
+  await new Promise(res => {
+    const u = new SpeechSynthesisUtterance(clean);
+    const voices = speechSynthesis.getVoices();
+    u.voice = voices.find(v => /en-GB/.test(v.lang) && /male|daniel|george|ryan/i.test(v.name)) || voices.find(v => /en-GB/.test(v.lang)) || null;
+    u.rate = 1.02; u.pitch = 0.9; u.onend = u.onerror = res;
+    speechSynthesis.speak(u);
+  });
+}
+
+// --- voice input (Chrome / Edge) ---
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function listen() {
+  if (!SR) { addMsg("assistant", "Voice input needs Chrome or Edge. You can still type."); return; }
+  if (listening) { recognizer && recognizer.stop(); return; }
+  recognizer = new SR(); recognizer.lang = "en-US"; recognizer.interimResults = false;
+  recognizer.continuous = wakeMode;
+  recognizer.onstart = () => { listening = true; orb.classList.add("listening"); };
+  recognizer.onend = () => { listening = false; orb.classList.remove("listening"); if (wakeMode) setTimeout(listen, 300); };
+  recognizer.onresult = e => {
+    const said = e.results[e.results.length - 1][0].transcript;
+    if (wakeMode) {
+      const m = said.match(/jarvis[,.\s]*(.*)/i);
+      if (m) { recognizer.stop(); m[1] ? send(m[1]) : speak("Yes?"); }
+    } else send(said);
+  };
+  recognizer.start();
+}
+
+$("form").onsubmit = e => { e.preventDefault(); send($("input").value); $("input").value = ""; };
+$("mic").onclick = orb.onclick = () => { wakeMode = false; $("wake").checked = false; listen(); };
+$("wake").onchange = e => { wakeMode = e.target.checked; if (recognizer) recognizer.stop(); if (wakeMode) listen(); };
+$("clear").onclick = async e => { e.preventDefault(); await fetch("/api/clear", {method:"POST"}); log.innerHTML = ""; };
+document.addEventListener("keydown", e => { if (e.code === "Space" && document.activeElement !== $("input")) { e.preventDefault(); listen(); } });
+setInterval(() => { const d = new Date(); $("clock").textContent = d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}); $("date").textContent = d.toDateString(); }, 1000);
+speechSynthesis && speechSynthesis.getVoices();
+refresh(true);
+</script>
+</body>
+</html>
